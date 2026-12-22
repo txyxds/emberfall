@@ -1,0 +1,44 @@
+<!doctype html><meta charset=utf-8><title>probe3</title>
+<style>html,body{margin:0;background:#05070a;overflow:hidden}canvas{display:block}</style>
+<canvas id=c width=960 height=540></canvas><pre id=o style="color:#8fa;font:12px monospace;position:fixed;top:0;left:0;margin:4px">init</pre>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<script type="module">
+import * as T from 'three';
+const L=[]; const RP=(t)=>{fetch('/log',{method:'POST',body:String(t)}).catch(()=>{})};
+const O=t=>{L.push(t);RP(t);document.getElementById('o').textContent=L.join('\n')};
+window.addEventListener('unhandledrejection',e=>O('REJECT '+(e.reason&&e.reason.message||e.reason)));
+window.onerror=(m,s,l)=>{O('ERR '+m+' @'+l)};
+try{
+const c=document.getElementById('c'); const gl=c.getContext('webgl2');
+const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+O('gpu='+(dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'?'));
+const r=new T.WebGLRenderer({canvas:c,antialias:false,powerPreference:'high-performance'});
+O("renderer ok");r.setSize(960,540,false); r.outputColorSpace=T.SRGBColorSpace; r.toneMapping=T.ACESFilmicToneMapping; r.toneMappingExposure=1.0;
+r.shadowMap.enabled=true; r.shadowMap.type=T.PCFSoftShadowMap;
+const sc=new T.Scene(); sc.fog=new T.FogExp2(0x0a1218,0.03);
+const cam=new T.PerspectiveCamera(38,960/540,0.1,200); cam.position.set(4,5.5,7); cam.lookAt(0,1,0);
+const tl=new T.TextureLoader();
+const tx=async n=>{const t=await tl.loadAsync('../assets/tex/'+n);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t};
+const dl=async n=>{const t=await tl.loadAsync('../assets/tex/'+n);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t};
+O("loading tex");const [diff,nor,rough]=await Promise.all([tx('stone_pavers_diff.jpg'),dl('stone_pavers_nor_gl.jpg'),dl('stone_pavers_rough.jpg')]);
+diff.repeat.set(8,8);nor.repeat.set(8,8);rough.repeat.set(8,8);
+const gm=new T.Mesh(new T.PlaneGeometry(40,40,1,1),new T.MeshStandardMaterial({map:diff,normalMap:nor,roughnessMap:rough,roughness:1,metalness:0,normalScale:new T.Vector2(1,.8)}));
+gm.rotation.x=-Math.PI/2; gm.receiveShadow=true; sc.add(gm);
+O("tex ok");const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
+const g=await new GLTFLoader().loadAsync('../assets/models/gothic_statue/gothic_statue_1k.gltf');
+O("gltf ok");g.scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}}); sc.add(g.scene);
+const key=new T.DirectionalLight(0x9fc8ff,3.2); key.position.set(-5,8,-3); key.castShadow=true; key.shadow.mapSize.set(1024,1024); key.shadow.camera.left=-8;key.shadow.camera.right=8;key.shadow.camera.top=8;key.shadow.camera.bottom=-8; key.shadow.bias=-0.0008; sc.add(key);
+const ember=new T.PointLight(0xff5a1e,18,9,2); ember.position.set(2,1.2,2); sc.add(ember);
+sc.add(new T.HemisphereLight(0x2a3d52,0x0b0a0a,0.5));
+const bg=new T.Mesh(new T.SphereGeometry(60,16,12),new T.MeshBasicMaterial({color:0x0a1016,side:T.BackSide})); sc.add(bg);
+O("pre-render");await new Promise(r=>{requestAnimationFrame(r);setTimeout(r,1500)});O("raf");
+r.render(sc,cam);
+O('rendered');
+const d=c.toDataURL('image/png');
+await fetch('/shot?name=probe3',{method:'POST',body:d});O('shot-bytes='+d.length);
+O('posted');
+let n=0,f0=performance.now(),fps=0;
+function tick(){n++;const t=performance.now();if(t-f0>800){fps=n*1000/(t-f0);n=0;f0=t;O('fps='+fps.toFixed(1)+' calls='+r.info.render.calls+' tri='+r.info.render.triangles);window.__fps=fps;r.render(sc,cam);requestAnimationFrame(tick);return;}requestAnimationFrame(tick);}
+tick();
+}catch(e){O('ERR '+e.message+' '+(e.stack||'').split('\n')[1])}
+</script>

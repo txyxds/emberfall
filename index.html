@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f13">
+<title>余烬七夜 · EMBERFALL</title>
+<style>
+:root{
+  --ink:#0b0f13; --ink2:#141b21; --stone:#2a3742; --mist:#7d94a3; --moon:#a9c6e4;
+  --ember:#ff6a2a; --ember2:#ffb066; --bone:#e8e0d2; --blood:#a8231b;
+  --serif:"Noto Serif CJK SC","Source Han Serif SC","Songti SC",serif;
+  --ease:cubic-bezier(.22,.9,.24,1);
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#05080a;color:var(--bone);font-family:var(--serif);user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;background:#05080a}
+.vign{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 220px 60px rgba(0,0,0,.75)}
+/* ---------------- HUD ---------------- */
+#hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .5s var(--ease)}
+#hud.on{opacity:1}
+.topbar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 14px);left:0;right:0;display:flex;justify-content:center}
+.wave{font-size:13px;letter-spacing:.42em;color:var(--mist);text-shadow:0 2px 12px #000}
+.wave b{color:var(--ember2);font-weight:400}
+.hero{position:absolute;left:calc(env(safe-area-inset-left,0px) + 20px);top:calc(env(safe-area-inset-top,0px) + 46px);width:min(38vw,240px)}
+.hpbar{position:relative;height:7px;background:#0009;border:1px solid #ffffff1a;overflow:hidden}
+.hpbar i{position:absolute;inset:0;width:100%;transform-origin:left;background:linear-gradient(90deg,#7e1a13,#d8452a 60%,#ff8a4a);transition:transform .28s var(--ease),filter .2s}
+.hpbar.hit i{filter:brightness(2.4)}
+.hplabel{margin-top:6px;font-size:10px;letter-spacing:.28em;color:#8fa3b0}
+.bossbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 118px);width:min(70vw,520px);opacity:0;transition:opacity .4s var(--ease)}
+.bossbar.on{opacity:1}
+.bossbar .hpbar{height:5px}
+.bossbar .nm{text-align:center;font-size:12px;letter-spacing:.5em;color:#c8b6a4;margin-bottom:7px;text-shadow:0 0 18px #ff6a2a55}
+/* ---------------- touch ---------------- */
+#touch{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s}
+#touch.on{opacity:1}
+#stick{position:absolute;left:calc(env(safe-area-inset-left,0px) + 22px);bottom:calc(env(safe-area-inset-bottom,0px) + 30px);width:132px;height:132px;border-radius:50%;pointer-events:auto;
+  background:radial-gradient(circle at 50% 50%,#ffffff10,#ffffff05 62%,transparent 66%);border:1px solid #ffffff1c}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
+  background:radial-gradient(circle at 42% 36%,#ffb066,#ff6a2a 52%,#8a2a0c);box-shadow:0 0 26px #ff6a2a66,inset 0 0 12px #00000066;transition:transform .08s linear}
+.btns{position:absolute;right:calc(env(safe-area-inset-right,0px) + 18px);bottom:calc(env(safe-area-inset-bottom,0px) + 26px);width:190px;height:190px;pointer-events:none}
+.btn{position:absolute;width:74px;height:74px;border-radius:50%;pointer-events:auto;display:flex;align-items:center;justify-content:center;
+  font-size:15px;letter-spacing:.12em;color:#e9dfd2;background:radial-gradient(circle at 40% 34%,#ffffff22,#ffffff08 62%,#00000033);
+  border:1px solid #ffffff2b;backdrop-filter:blur(2px);transition:transform .12s var(--ease),box-shadow .18s;text-shadow:0 1px 6px #000}
+.btn.press{transform:scale(.9);box-shadow:0 0 26px #ff6a2a88,inset 0 0 18px #ff6a2a55}
+.btn.atk{right:0;bottom:56px;width:88px;height:88px;font-size:17px;border-color:#ff8a4a55;color:#ffd9bf}
+.btn.dodge{right:96px;bottom:8px}
+.btn.parry{right:26px;bottom:112px;width:62px;height:62px;font-size:13px}
+/* ---------------- overlays ---------------- */
+.overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
+  background:radial-gradient(ellipse at 50% 42%,#0d151bcc,#05080aee 62%,#000);z-index:20;transition:opacity .7s var(--ease)}
+.overlay.hide{opacity:0;pointer-events:none}
+.title{font-size:clamp(34px,9vw,66px);letter-spacing:.34em;color:#f2eade;text-shadow:0 0 48px #ff6a2a3d,0 4px 30px #000;padding-left:.34em}
+.sub{font-size:11px;letter-spacing:.72em;color:#8fa3b0;padding-left:.72em}
+.rule{width:min(64vw,420px);height:1px;background:linear-gradient(90deg,transparent,#ff6a2a88,transparent)}
+#go{margin-top:10px;padding:15px 46px;border:1px solid #ff8a4a66;background:#ff6a2a12;color:#ffd9bf;font-family:var(--serif);font-size:16px;
+  letter-spacing:.42em;cursor:pointer;transition:transform .2s var(--ease),background .3s,box-shadow .3s;animation:breathe 3.4s ease-in-out infinite}
+#go:hover{background:#ff6a2a22;box-shadow:0 0 42px #ff6a2a44}
+#go:active{transform:scale(.96)}
+@keyframes breathe{0%,100%{box-shadow:0 0 0 #ff6a2a00;border-color:#ff8a4a44}50%{box-shadow:0 0 34px #ff6a2a33;border-color:#ff8a4a99}}
+.tip{font-size:11.5px;line-height:2;color:#7d94a3;text-align:center;letter-spacing:.16em}
+.tip em{color:#ffb066;font-style:normal}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:14px;background:#05080a;z-index:40;transition:opacity .8s var(--ease)}
+#load.hide{opacity:0;pointer-events:none}
+.ld-txt{font-size:11px;letter-spacing:.5em;color:#5e7382}
+.ld-bar{width:180px;height:1px;background:#ffffff14;position:relative;overflow:hidden}
+.ld-bar i{position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ff6a2a,transparent);animation:sweep 1.5s ease-in-out infinite}
+@keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+#result .big{font-size:clamp(28px,7.5vw,52px);letter-spacing:.3em;padding-left:.3em}
+#result .desc{font-size:12px;letter-spacing:.3em;color:#8fa3b0}
+#again{margin-top:8px;padding:13px 38px;border:1px solid #ffffff2b;background:#ffffff0d;color:#e8e0d2;font-family:var(--serif);font-size:14px;letter-spacing:.34em}
+#hint{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 150px);font-size:12px;letter-spacing:.3em;color:#ffb066cc;
+  text-shadow:0 0 20px #000,0 0 30px #ff6a2a55;opacity:0;transition:opacity .3s;pointer-events:none}
+#hint.on{opacity:1}
+#fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:30;transition:opacity .45s var(--ease)}
+#fade.on{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="vign"></div>
+<div id="hud">
+  <div class="topbar"><div class="wave">第 <b id="waveN">一</b> 夜 · <span id="waveT">熄灭的中庭</span></div></div>
+  <div class="hero"><div class="hpbar" id="hpbar"><i id="hpfill"></i></div><div class="hplabel" id="hplabel">守夜人</div></div>
+  <div class="bossbar" id="bossbar"><div class="nm" id="bossnm">钟守</div><div class="hpbar"><i id="bossfill"></i></div></div>
+</div>
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <div class="btns">
+    <div class="btn atk" data-act="attack">斩</div>
+    <div class="btn dodge" data-act="dodge">闪</div>
+    <div class="btn parry" data-act="parry">御</div>
+  </div>
+</div>
+<div id="hint"></div>
+<div id="load"><div class="ld-txt">点亮余烬</div><div class="ld-bar"><i></i></div></div>
+<div class="overlay" id="title">
+  <div class="title">余烬七夜</div>
+  <div class="sub">EMBERFALL · SEVENTH NIGHT</div>
+  <div class="rule"></div>
+  <button id="go">入 夜</button>
+  <div class="tip">摇杆移动 · <em>斩</em> 连击 · <em>闪</em> 无敌帧 · <em>御</em> 精准格挡反制<br>键盘：WASD 移动 · J 斩 · K 闪 · L 御</div>
+</div>
+<div class="overlay hide" id="result">
+  <div class="big" id="rTitle">你仍站着</div>
+  <div class="desc" id="rDesc"></div>
+  <button id="again">再 入 一 夜</button>
+</div>
+<div id="fade"></div>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

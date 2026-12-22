@@ -1,0 +1,2 @@
+METRICS bench frames=129 calls={"min":267,"max":404,"avg":334} tris={"min":172088,"max":188600,"avg":180298} quality=1 hitstopFrames=4 particleBurstMs=380 enemiesAlive=8 audioLeadMs=34 sampleRate=48000 synth=WebAudio
+BENCHDONE
