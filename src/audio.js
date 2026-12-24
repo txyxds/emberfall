@@ -87,6 +87,19 @@ export class Audio {
     o2.connect(g2); g2.connect(this.bus.amb); o2.start(t); o2.stop(t + 3.3);
   }
   /* ---------------- 音乐层 ---------------- */
+  bellToll(power = 1) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime + .001;
+    const partials = [[98, .5, 1.7], [196, .32, 1.25], [294, .2, .9], [441, .1, .55]];
+    for (const [f, a, d] of partials) {
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f, t);
+      const g = ctx.createGain(); this.env(g, t, .005, d, a * .55 * power);
+      o.connect(g); g.connect(this.bus.sfx); o.start(t); o.stop(t + d + .15);
+    }
+    const n = this.noise(); const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 640; bp.Q.value = .7;
+    const ng = ctx.createGain(); this.env(ng, t, .002, .24, .32 * power);
+    n.connect(bp); bp.connect(ng); ng.connect(this.bus.sfx); n.start(t); n.stop(t + .32);
+  }
   startMusic() {
     const ctx = this.ctx, t = ctx.currentTime;
     this.musNodes = [];

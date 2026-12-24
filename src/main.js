@@ -221,6 +221,13 @@ class Game {
     const p = this.player;
     this.ui.hp(p.hp, p.maxHp);
     if (this.boss && !this.boss.dead) this.ui.boss(true, this.boss.hp / this.boss.maxHp);
+    const b = this.boss;
+    if (b && !b.dead) {
+      if (b.phase2 && !this._p2) { this._p2 = true; this.audio.bellToll(.8); this.combat.addTrauma(1); this.ui.hint('钟 守 · 共 鸣', 2200); }
+      if (b.state === 'bellWindup' && this._bs !== 'w') { this._bs = 'w'; this.audio.bellToll(.3); }
+      else if (b.state === 'bellBlast' && this._bs !== 'b') { this._bs = 'b'; this.audio.bellToll(1); this.combat.addTrauma(.7); }
+      if (b.state !== 'bellWindup' && b.state !== 'bellBlast') this._bs = '';
+    }
     const g = this.grade.uniforms;
     g.uEvent.value = this.combat.eventFx;
     g.uFlash.value = this.combat.flash;
@@ -425,6 +432,19 @@ class Game {
         this.combat.enemies.length = 0;
         this.startWave(3); this.qaStep(1.7);
       }
+      if (mode === 'boss2') {
+        for (const e2 of this.combat.enemies) { e2.dead = true; e2.root.visible = false; if (e2.shadow) e2.shadow.mesh.visible = false; }
+        this.combat.enemies.length = 0;
+        this.startWave(3); this.qaStep(1.2);
+        const b2 = this.boss;
+        if (b2) {
+          b2.hp = Math.round(b2.maxHp * .45); b2.phase2 = true; b2.applyPhase2();
+          b2.state = 'bellWindup'; b2.t = 0; b2.attackCd = 9;
+          this.qaStep(.5);
+          if (!QS.get('nocap')) await this.capture('s_boss2_tele');
+          this.qaStep(.55);
+        }
+      }
       if (mode === 'lowhp') { P.hp = 18; this.ui.hp(P.hp, P.maxHp); this.qaStep(.45); }
       if (mode === 'result') {
         P.hp = 0; P.dead = true; P.state = 'dead'; P.t = 0;
@@ -441,7 +461,7 @@ class Game {
   }
 
   async qaAll() {
-    const modes = ['title', 'combat', 'impact', 'boss', 'lowhp', 'result'];
+    const modes = ['title', 'combat', 'impact', 'boss', 'boss2', 'lowhp', 'result'];
     for (const m of modes) {
       try { await this.qaScene(m, { noFreeze: true }); }
       catch (e) { this.qaLog('ALLERR ' + m + ' ' + (e && e.message)); }

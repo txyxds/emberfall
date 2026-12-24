@@ -645,10 +645,18 @@ export class Enemy {
     this.tele.rotation.x = -Math.PI / 2; this.tele.position.y = .02; this.tele.visible = false; g.add(this.tele);
     this.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: Tex.glow, color: cfg.color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .25 }));
     this.glow.scale.setScalar(1.25 * s); this.glow.position.y = 1.05 * s; this.glow.material.opacity = .18; this.g.add(this.glow);
+    if (this.kind === 'boss') {
+      this.waveRing = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 72, 1), new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      this.waveRing.rotation.x = -Math.PI / 2; this.waveRing.position.y = .04; this.waveRing.visible = false; g.add(this.waveRing);
+    }
   }
 
   takeHit(dmg, dir, fx, stopFrames) {
     if (this.dead) return;
+    if (this.state === 'bellWindup' || this.state === 'bellBlast') {
+      if (this.waveRing) { this.waveRing.visible = false; this.waveRing.material.opacity = 0; }
+      if (this.clapper) this.clapper.position.x = 0;
+    }
     this.hp -= dmg;
     this.hitFlash = 1;
     this.squash.kick(-2.2);
@@ -657,11 +665,19 @@ export class Enemy {
     const kb = this.kind === 'boss' ? .35 : 1;
     this.pos.x += dir.x * .38 * kb; this.pos.z += dir.z * .38 * kb;
     if (this.hp <= 0) { this.die(fx); return; }
+    if (this.kind === 'boss' && !this.phase2 && this.hp <= this.maxHp * .5) { this.phase2 = true; this.applyPhase2(); }
     this.staggerT = Math.max(this.staggerT, this.cfg.stagger * (this.kind === 'boss' ? .45 : 1));
     this.state = 'stagger'; this.t = 0;
   }
+  applyPhase2() {
+    if (this.bell) this.bell.material.emissiveIntensity = 2.6;
+    if (this.crack) { this.crack.material.opacity = 1; this.crack.scale.set(1.3, 1.6, 1.3); }
+    if (this.bglow) { this.bglow.material.opacity = .85; this.bglow.scale.setScalar(4.3); }
+    if (this.clapper) this.clapper.material.emissiveIntensity = 10;
+  }
   die(fx) {
     this.dead = true; this.state = 'dying'; this.t = 0;
+    if (this.waveRing) { this.waveRing.visible = false; this.waveRing.material.opacity = 0; }
     this.deathT = 0;
     this.attackCd = 999;
   }
@@ -691,7 +707,7 @@ export class Enemy {
     const dx = player.pos.x - this.pos.x, dz = player.pos.z - this.pos.z;
     const dist = Math.hypot(dx, dz);
     const dirx = dx / (dist || 1), dirz = dz / (dist || 1);
-    if (this.state !== 'windup' && this.state !== 'attack' && this.state !== 'stagger')
+    if (this.state !== 'windup' && this.state !== 'attack' && this.state !== 'stagger' && this.state !== 'bellWindup' && this.state !== 'bellBlast')
       this.facing = damp2Angle(this.facing, Math.atan2(dirx, dirz), 5.5, dt);
 
     // 悬浮基础
@@ -701,7 +717,7 @@ export class Enemy {
     switch (this.state) {
       case 'float': case 'chase': {
         this.attackCd -= dt;
-        const speed = this.cfg.speed * (this.kind === 'boss' ? 1 : 1);
+        const speed = this.cfg.speed * (this.kind === 'boss' && this.phase2 ? 1.18 : 1);
         if (dist > this.cfg.reach * .82) {
           // 侧向绕行 + 逼近
           const strafe = Math.sin(this.bobT * .8 + this.spin) * .55;
@@ -709,7 +725,11 @@ export class Enemy {
           this.pos.x += vx * dt; this.pos.z += vz * dt;
           this.state = 'chase';
         } else if (this.attackCd <= 0) {
-          this.state = 'windup'; this.t = 0; this.attackCd = rnd(1.0, 1.9);
+          if (this.kind === 'boss' && this.phase2 && ((this.bellN = (this.bellN || 0) + 1) % 2 === 0)) {
+            this.state = 'bellWindup'; this.t = 0;
+          } else {
+            this.state = 'windup'; this.t = 0; this.attackCd = rnd(1.0, 1.9);
+          }
           if (fx) fx.telegraph(this);
         }
         break;
@@ -732,6 +752,28 @@ export class Enemy {
           }
         }
         if (this.t >= this.cfg.active + this.cfg.recover) { this.state = 'chase'; this.t = 0; this.didHit = false; }
+        break;
+      }
+      case 'bellWindup': {
+        const k = clamp(this.t / .9, 0, 1);
+        if (this.waveRing) { this.waveRing.visible = true; const r = .5 + k * 1.6; this.waveRing.scale.set(r, r, 1); this.waveRing.material.opacity = .2 + .55 * k; }
+        if (this.clapper) this.clapper.position.x = Math.sin(this.t * 24) * .12 * k;
+        if (this.t >= .9) { this.state = 'bellBlast'; this.t = 0; this.waveHitDone = false; if (fx) fx.enemySwing(this); }
+        break;
+      }
+      case 'bellBlast': {
+        const maxR = 7.6, k = clamp(this.t / .55, 0, 1);
+        const r = Math.max(.01, maxR * E.outCubic(k));
+        if (this.waveRing) { this.waveRing.scale.set(r, r, 1); this.waveRing.material.opacity = .95 * (1 - k); }
+        if (!this.waveHitDone) {
+          const pd = Math.hypot(player.pos.x - this.pos.x, player.pos.z - this.pos.z);
+          if (r >= pd && pd < maxR) { this.waveHitDone = true; if (fx && fx.hitPlayer) fx.hitPlayer(this, Math.round(this.cfg.dmg * .8)); }
+        }
+        if (k >= 1) {
+          if (this.waveRing) { this.waveRing.visible = false; this.waveRing.material.opacity = 0; }
+          if (this.clapper) this.clapper.position.x = 0;
+          this.state = 'chase'; this.t = 0; this.didHit = false; this.attackCd = rnd(1.1, 1.9);
+        }
         break;
       }
       case 'stagger': {
