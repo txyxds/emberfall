@@ -2,7 +2,7 @@
 
 ## 结果
 - **仓库**：https://github.com/txyxds/emberfall（public，main 分支）
-- **提交**：`ae2932672548145632b5caf3b9424da00e54464e`（初始提交 `21a6cd4` 之上）
+- **提交链**：`21a6cd4`(init README) → `ae29326`(全量 v1) → `dff194b`(文档同步, 当前 main HEAD)
 - **文件**：113/113 全部上传，含源码/资产/文档/QA截图/README
 
 ## 回读验证（按合同"每个文件都必须回读检查"执行）
