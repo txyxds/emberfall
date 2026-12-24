@@ -18,8 +18,9 @@ addEventListener('unhandledrejection', e => postLog('REJ ' + (e.reason && (e.rea
 const WAVES = [
   { n: 1, name: '熄灭的中庭', kill: 3 },
   { n: 2, name: '钟声走调', kill: 5 },
-  { n: 3, name: '铁与灰', kill: 7 },
-  { n: 4, name: '终夜 · 钟守', kill: 9, boss: true },
+  { n: 3, name: '余烬复燃', kill: 6, affix: 'ember' },
+  { n: 4, name: '铁与灰', kill: 8 },
+  { n: 5, name: '终夜 · 钟守', kill: 9, boss: true },
 ];
 
 class Game {
@@ -115,7 +116,8 @@ class Game {
     this.wave = i; this.waveState = 'fight'; this.waveT = 0;
     const w = WAVES[i];
     this.ui.wave(w.n, w.name);
-    this.ui.hint(w.boss ? '钟 守 · 拾 起 你 的 灯' : '第 ' + '一二三四'[i] + ' 夜', 2600);
+    this.combat.emberHeal = w.affix === 'ember' ? 4 : 0;
+    this.ui.hint(w.boss ? '钟 守 · 拾 起 你 的 灯' : w.affix === 'ember' ? '余 烬 复 燃 · 拾 烬 回 生' : '第 ' + '一二三四五'[i] + ' 夜', 2600);
     this.audio.waveStart();
     this.audio.setMusicIntensity(.35 + i * .18);
     const counts = this.spawnTable(i);
@@ -128,6 +130,7 @@ class Game {
     if (i === 0) return [['wraith', 3]];
     if (i === 1) return [['wraith', 3], ['brute', 2]];
     if (i === 2) return [['wraith', 3], ['brute', 2], ['ashen', 2]];
+    if (i === 3) return [['wraith', 3], ['brute', 2], ['ashen', 3]];
     return [['wraith', 2], ['ashen', 2]];
   }
   spawn(kind) {
@@ -155,7 +158,9 @@ class Game {
     this.combat.deathBurst(e);
     this.audio.death(e.kind);
     this.combat.stats.kills++;
-    const n = e.kind === 'boss' ? 5 : (e.kind === 'brute' || e.kind === 'ashen' ? 2 : 1);
+    const w = WAVES[this.wave];
+    let n = e.kind === 'boss' ? 5 : (e.kind === 'brute' || e.kind === 'ashen' ? 2 : 1);
+    if (w && w.affix === 'ember') n *= 2;
     for (let i = 0; i < n; i++) this.combat.embers.spawn(e.pos.x + rnd(-.6, .6), e.pos.z + rnd(-.6, .6));
     this.combat.addTrauma(e.kind === 'boss' ? 1 : .35);
     window.__qa.kills = (window.__qa.kills || 0) + 1;
@@ -224,6 +229,7 @@ class Game {
     const b = this.boss;
     if (b && !b.dead) {
       if (b.phase2 && !this._p2) { this._p2 = true; this.audio.bellToll(.8); this.combat.addTrauma(1); this.ui.hint('钟 守 · 共 鸣', 2200); }
+      if (b.phase3 && !this._p3) { this._p3 = true; this.audio.bellToll(1.2); this.combat.addTrauma(1); this.ui.hint('钟 守 · 狂 暴', 2200); }
       if (b.state === 'bellWindup' && this._bs !== 'w') { this._bs = 'w'; this.audio.bellToll(.3); }
       else if (b.state === 'bellBlast' && this._bs !== 'b') { this._bs = 'b'; this.audio.bellToll(1); this.combat.addTrauma(.7); }
       if (b.state !== 'bellWindup' && b.state !== 'bellBlast') this._bs = '';
@@ -430,12 +436,12 @@ class Game {
       if (mode === 'boss') {
         for (const e2 of this.combat.enemies) { e2.dead = true; e2.root.visible = false; if (e2.shadow) e2.shadow.mesh.visible = false; }
         this.combat.enemies.length = 0;
-        this.startWave(3); this.qaStep(1.7);
+        this.startWave(WAVES.length - 1); this.qaStep(1.7);
       }
       if (mode === 'boss2') {
         for (const e2 of this.combat.enemies) { e2.dead = true; e2.root.visible = false; if (e2.shadow) e2.shadow.mesh.visible = false; }
         this.combat.enemies.length = 0;
-        this.startWave(3); this.qaStep(1.2);
+        this.startWave(WAVES.length - 1); this.qaStep(1.2);
         const b2 = this.boss;
         if (b2) {
           b2.hp = Math.round(b2.maxHp * .45); b2.phase2 = true; b2.applyPhase2();
@@ -444,6 +450,25 @@ class Game {
           if (!QS.get('nocap')) await this.capture('s_boss2_tele');
           this.qaStep(.55);
         }
+      }
+      if (mode === 'boss3') {
+        for (const e2 of this.combat.enemies) { e2.dead = true; e2.root.visible = false; if (e2.shadow) e2.shadow.mesh.visible = false; }
+        this.combat.enemies.length = 0;
+        this.startWave(WAVES.length - 1); this.qaStep(1.2);
+        const b3 = this.boss;
+        if (b3) {
+          b3.hp = Math.round(b3.maxHp * .18); b3.phase2 = true; b3.phase3 = true; b3.applyPhase2(); b3.applyPhase3();
+          b3.state = 'bellWindup'; b3.t = 0; b3.attackCd = 9; b3.bellChain = true;
+          this.qaStep(.95);
+          if (!QS.get('nocap')) await this.capture('s_boss3_gold');
+          this.qaStep(.4);
+        }
+      }
+      if (mode === 'ember') {
+        this.startWave(2); this.qaStep(1.0);
+        const e5 = this.combat.enemies.find(x => !x.dead);
+        if (e5) { e5.hp = 0; e5.die(null); this.onKill(e5); this.qaLog('EMBER night5 heal=' + this.combat.emberHeal + ' wave=' + this.wave); }
+        this.qaStep(.9);
       }
       if (mode === 'lowhp') { P.hp = 18; this.ui.hp(P.hp, P.maxHp); this.qaStep(.45); }
       if (mode === 'result') {
@@ -461,7 +486,7 @@ class Game {
   }
 
   async qaAll() {
-    const modes = ['title', 'combat', 'impact', 'boss', 'boss2', 'lowhp', 'result'];
+    const modes = ['title', 'combat', 'impact', 'boss', 'boss2', 'boss3', 'ember', 'lowhp', 'result'];
     for (const m of modes) {
       try { await this.qaScene(m, { noFreeze: true }); }
       catch (e) { this.qaLog('ALLERR ' + m + ' ' + (e && e.message)); }
@@ -471,7 +496,7 @@ class Game {
   async qaBench() {
     try {
       this.start();
-      this.startWave(3);
+      this.startWave(WAVES.length - 1);
       const samples = [];
       const mk = () => { const f = { move: new THREE.Vector2(), pressed: {}, down: {}, wasPressed: a => { const v = !!f.pressed[a]; f.pressed[a] = false; return v; }, isDown: a => !!f.down?.[a] }; Object.defineProperty(f, 'moveVector', { get() { return f.move.clone(); }, configurable: true }); return f; };
       for (let iter = 0; iter < 150; iter++) {
@@ -573,7 +598,7 @@ class Game {
     // 6) Boss
     for (const e2 of this.combat.enemies) { e2.dead = true; e2.root.visible = false; }
     this.combat.enemies.length = 0;
-    this.startWave(3);
+    this.startWave(WAVES.length - 1);
     this.qaStep(1.8);
     await this.capture('06_boss');
     // 7) 低血 / HUD

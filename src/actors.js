@@ -666,6 +666,7 @@ export class Enemy {
     this.pos.x += dir.x * .38 * kb; this.pos.z += dir.z * .38 * kb;
     if (this.hp <= 0) { this.die(fx); return; }
     if (this.kind === 'boss' && !this.phase2 && this.hp <= this.maxHp * .5) { this.phase2 = true; this.applyPhase2(); }
+    if (this.kind === 'boss' && !this.phase3 && this.hp > 0 && this.hp <= this.maxHp * .2) { this.phase3 = true; this.applyPhase3(); }
     this.staggerT = Math.max(this.staggerT, this.cfg.stagger * (this.kind === 'boss' ? .45 : 1));
     this.state = 'stagger'; this.t = 0;
   }
@@ -674,6 +675,12 @@ export class Enemy {
     if (this.crack) { this.crack.material.opacity = 1; this.crack.scale.set(1.3, 1.6, 1.3); }
     if (this.bglow) { this.bglow.material.opacity = .85; this.bglow.scale.setScalar(4.3); }
     if (this.clapper) this.clapper.material.emissiveIntensity = 10;
+  }
+  applyPhase3() {
+    if (this.bglow) { this.bglow.material.color.set(0xffc44a); this.bglow.material.opacity = 1; this.bglow.scale.setScalar(5.2); }
+    if (this.crack) this.crack.material.color.set(0xffd76a);
+    if (this.waveRing) this.waveRing.material.color.set(0xffc44a);
+    if (this.bell) this.bell.material.emissive.set(0x5a2c06);
   }
   die(fx) {
     this.dead = true; this.state = 'dying'; this.t = 0;
@@ -717,7 +724,7 @@ export class Enemy {
     switch (this.state) {
       case 'float': case 'chase': {
         this.attackCd -= dt;
-        const speed = this.cfg.speed * (this.kind === 'boss' && this.phase2 ? 1.18 : 1);
+        const speed = this.cfg.speed * (this.kind === 'boss' ? (this.phase3 ? 1.3 : this.phase2 ? 1.18 : 1) : 1);
         if (dist > this.cfg.reach * .82) {
           // 侧向绕行 + 逼近
           const strafe = Math.sin(this.bobT * .8 + this.spin) * .55;
@@ -726,7 +733,7 @@ export class Enemy {
           this.state = 'chase';
         } else if (this.attackCd <= 0) {
           if (this.kind === 'boss' && this.phase2 && ((this.bellN = (this.bellN || 0) + 1) % 2 === 0)) {
-            this.state = 'bellWindup'; this.t = 0;
+            this.state = 'bellWindup'; this.t = 0; this.bellChain = !!this.phase3;
           } else {
             this.state = 'windup'; this.t = 0; this.attackCd = rnd(1.0, 1.9);
           }
@@ -772,7 +779,8 @@ export class Enemy {
         if (k >= 1) {
           if (this.waveRing) { this.waveRing.visible = false; this.waveRing.material.opacity = 0; }
           if (this.clapper) this.clapper.position.x = 0;
-          this.state = 'chase'; this.t = 0; this.didHit = false; this.attackCd = rnd(1.1, 1.9);
+          if (this.kind === 'boss' && this.phase3 && this.bellChain) { this.bellChain = false; this.state = 'bellWindup'; this.t = 0; }
+          else { this.state = 'chase'; this.t = 0; this.didHit = false; this.attackCd = rnd(1.1, 1.9); }
         }
         break;
       }

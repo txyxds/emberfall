@@ -269,6 +269,7 @@ export class Combat {
     this.decals.update(fxDt);
     this.dmg.update(fxDt);
     this.embers.update(dt, this.player, () => {
+      if (this.emberHeal && this.player.hp > 0 && !this.player.dead) this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.emberHeal);
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 9);
       this.onHpChange(this.player.hp, this.player.maxHp);
       this.audio.pickup();
