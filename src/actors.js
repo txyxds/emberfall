@@ -503,13 +503,14 @@ function damp2Angle(a, b, lambda, dt) {
 export { damp2Angle };
 
 /* ================================================================== */
-/* 敌人：墨魇 / 重魇 / 钟守                                            */
+/* 敌人：墨魇 / 重魇 / 灰行者 / 拾骨者 / 钟守                                            */
 /* ================================================================== */
 export const ENEMY_KINDS = {
   wraith: { hp: 34, speed: 2.9, dmg: 12, reach: 1.75, windup: .52, active: .13, recover: .48, stagger: .34, radius: .55, height: 1.85, score: 1, color: 0xff5a22 },
   brute: { hp: 78, speed: 2.0, dmg: 21, reach: 2.15, windup: .78, active: .16, recover: .66, stagger: .5, radius: .78, height: 2.3, score: 2, color: 0xff7a2a },
   boss: { hp: 300, speed: 2.25, dmg: 26, reach: 2.9, windup: .72, active: .2, recover: .72, stagger: .42, radius: 1.25, height: 3.4, score: 10, color: 0xffa040 },
   ashen: { hp: 26, speed: 4.15, dmg: 9, reach: 1.62, windup: .34, active: .11, recover: .3, stagger: .22, radius: .48, height: 1.72, score: 2, color: 0xcfe2ff },
+  bonepicker: { hp: 55, speed: 2.6, dmg: 16, reach: 1.95, windup: .58, active: .14, recover: .5, stagger: .3, radius: .5, height: 1.66, score: 3, color: 0xe8dcc0 },
 };
 
 export class Enemy {
@@ -551,6 +552,10 @@ export class Enemy {
     if (this.kind === 'ashen') {
       cloakMat.color.set(0x6e675c); cloakMat.emissive.set(0x33291a); cloakMat.emissiveIntensity = 1.7;
       cloakMat.roughness = .95;
+    }
+    if (this.kind === 'bonepicker') {
+      cloakMat.color.set(0xbfb49c); cloakMat.emissive.set(0x2a2620); cloakMat.emissiveIntensity = 1.15;
+      cloakMat.roughness = .9;
     }
     this.baseEm = cloakMat.emissive.clone();
     this.baseCol = cloakMat.color.clone();
@@ -617,6 +622,14 @@ export class Enemy {
     if (this.kind === 'brute') {
       const shoulder = new THREE.Mesh(new THREE.TorusGeometry(.5 * s, .1 * s, 6, 14, Math.PI), M.rust);
       shoulder.position.y = 1.55 * s; shoulder.rotation.x = Math.PI / 2; this.g.add(shoulder);
+    }
+    if (this.kind === 'bonepicker') {
+      const ribMat = M.rust.clone(); ribMat.color.set(0xd8cbb2); ribMat.roughness = .55; ribMat.metalness = .08;
+      ribMat.emissive = new THREE.Color(0x241f16); ribMat.emissiveIntensity = .8;
+      for (let i = 0; i < 3; i++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(.36 - i * .055, .034, 5, 14, Math.PI * 1.25), ribMat);
+        rib.position.y = (1.08 + i * .24) * s; rib.rotation.set(Math.PI / 2, 0, Math.PI * .12); rib.scale.set(1, 1, .72); rib.castShadow = true; this.g.add(rib);
+      }
     }
     if (this.kind === 'boss') {
       const bell = new THREE.Mesh(new THREE.LatheGeometry([
@@ -736,6 +749,7 @@ export class Enemy {
             this.state = 'bellWindup'; this.t = 0; this.bellChain = !!this.phase3;
           } else {
             this.state = 'windup'; this.t = 0; this.attackCd = rnd(1.0, 1.9);
+            if (this.kind === 'bonepicker') this.feint = Math.random() < .32;
           }
           if (fx) fx.telegraph(this);
         }
@@ -743,6 +757,12 @@ export class Enemy {
       }
       case 'windup': {
         this.attackAngle = Math.atan2(dirx, dirz);
+        if (this.kind === 'bonepicker' && this.feint && this.t >= this.cfg.windup * .55) {
+          this.feint = false; this.state = 'chase'; this.t = 0;
+          this.pos.x -= dirx * .55; this.pos.z -= dirz * .55;
+          this.attackCd = rnd(.45, .8);
+          break;
+        }
         if (this.t >= this.cfg.windup) { this.state = 'attack'; this.t = 0; if (fx) fx.enemySwing(this); }
         break;
       }
@@ -758,7 +778,11 @@ export class Enemy {
             const r = fx && fx.hitPlayer ? fx.hitPlayer(this, this.cfg.dmg) : null;
           }
         }
-        if (this.t >= this.cfg.active + this.cfg.recover) { this.state = 'chase'; this.t = 0; this.didHit = false; }
+        if (this.t >= this.cfg.active + this.cfg.recover) {
+          if (this.kind === 'bonepicker' && !this.comboDone && this.hp < this.maxHp * .5 && Math.random() < .65) {
+            this.comboDone = true; this.state = 'windup'; this.t = 0; this.feint = false;
+          } else { this.state = 'chase'; this.t = 0; this.didHit = false; }
+        }
         break;
       }
       case 'bellWindup': {

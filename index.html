@@ -100,7 +100,11 @@ html,body{height:100%;overflow:hidden;background:#05080a;color:var(--bone);font-
   <div class="rule"></div>
   <button id="go">入 夜</button>
   <div class="tip">摇杆移动 · <em>斩</em> 连击 · <em>闪</em> 无敌帧 · <em>御</em> 精准格挡反制<br>键盘：WASD 移动 · J 斩 · K 闪 · L 御</div>
+  <div class="tip" id="bestRec" style="margin-top:10px;opacity:.7"></div>
 </div>
+<script>
+try { const r = JSON.parse(localStorage.getItem('emberfall_best') || 'null'); const el = document.getElementById('bestRec'); if (el) el.textContent = r ? ((r.win ? '终夜守钟 ✓' : '止于第 ' + '一二三四五'[Math.min(4, Math.max(0, r.night - 1))] + ' 夜') + ' · 斩 ' + r.kills + ' 敌') : '夜行记录 · 尚无'; } catch (e) { }
+</script>
 <div class="overlay hide" id="result">
   <div class="big" id="rTitle">你仍站着</div>
   <div class="desc" id="rDesc"></div>

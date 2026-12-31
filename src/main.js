@@ -19,7 +19,7 @@ const WAVES = [
   { n: 1, name: '熄灭的中庭', kill: 3 },
   { n: 2, name: '钟声走调', kill: 5 },
   { n: 3, name: '余烬复燃', kill: 6, affix: 'ember' },
-  { n: 4, name: '铁与灰', kill: 8 },
+  { n: 4, name: '铁与灰', kill: 10 },
   { n: 5, name: '终夜 · 钟守', kill: 9, boss: true },
 ];
 
@@ -130,7 +130,7 @@ class Game {
     if (i === 0) return [['wraith', 3]];
     if (i === 1) return [['wraith', 3], ['brute', 2]];
     if (i === 2) return [['wraith', 3], ['brute', 2], ['ashen', 2]];
-    if (i === 3) return [['wraith', 3], ['brute', 2], ['ashen', 3]];
+    if (i === 3) return [['wraith', 3], ['brute', 2], ['ashen', 3], ['bonepicker', 2]];
     return [['wraith', 2], ['ashen', 2]];
   }
   spawn(kind) {
@@ -159,16 +159,22 @@ class Game {
     this.audio.death(e.kind);
     this.combat.stats.kills++;
     const w = WAVES[this.wave];
-    let n = e.kind === 'boss' ? 5 : (e.kind === 'brute' || e.kind === 'ashen' ? 2 : 1);
+    let n = e.kind === 'boss' ? 5 : (e.kind === 'brute' || e.kind === 'ashen' || e.kind === 'bonepicker' ? 2 : 1);
     if (w && w.affix === 'ember') n *= 2;
     for (let i = 0; i < n; i++) this.combat.embers.spawn(e.pos.x + rnd(-.6, .6), e.pos.z + rnd(-.6, .6));
     this.combat.addTrauma(e.kind === 'boss' ? 1 : .35);
     window.__qa.kills = (window.__qa.kills || 0) + 1;
     if (e === this.boss) {
+      // 钟碎演出：金色冲击波两连＋余烬雨＋震屏＋全奏钟鸣
+      this.combat.rings.spawn(e.pos.x, e.pos.z, 9.5, .9, 0xffc44a);
+      setTimeout(() => { try { this.combat.rings.spawn(e.pos.x, e.pos.z, 6, .7, 0xff8a3a); } catch (err) { } }, 260);
+      for (let i = 0; i < 14; i++) { const a = rnd(TAU), rr = rnd(1, 4.5); this.combat.embers.spawn(e.pos.x + Math.cos(a) * rr, e.pos.z + Math.sin(a) * rr); }
+      this.combat.addTrauma(1);
+      this.audio.bellToll(1.4);
       this.ui.boss(false);
       this.state = 'won';
       this.audio.setMusicIntensity(0);
-      setTimeout(() => this.finish(true), 1900);
+      setTimeout(() => this.finish(true), 2600);
     } else {
       this.combat.slowmo(.35, .1);
     }
@@ -176,6 +182,13 @@ class Game {
 
   finish(win) {
     this.state = win ? 'won' : 'dead';
+    try {
+      const rec = JSON.parse(localStorage.getItem('emberfall_best') || '{"night":0,"kills":0,"win":false}');
+      const cur = { night: this.wave + 1, kills: (this.combat.stats && this.combat.stats.kills) || 0, win: !!win };
+      if ((cur.win && !rec.win) || cur.night > rec.night || (cur.night === rec.night && cur.kills > rec.kills)) {
+        localStorage.setItem('emberfall_best', JSON.stringify(cur));
+      }
+    } catch (err) { }
     this.ui.showHud(false);
     this.ui.showResult(true, win, { ...this.combat.stats, wave: this.wave + 1 });
     this.ui.boss(false);
@@ -470,6 +483,11 @@ class Game {
         if (e5) { e5.hp = 0; e5.die(null); this.onKill(e5); this.qaLog('EMBER night5 heal=' + this.combat.emberHeal + ' wave=' + this.wave); }
         this.qaStep(.9);
       }
+      if (mode === 'picker') {
+        this.startWave(3); this.qaStep(1.4);
+        const pk = this.combat.enemies.filter(x => x.kind === 'bonepicker' && !x.dead);
+        this.qaLog('PICKER n=' + pk.length + ' feint=32% combo=halfhp65%');
+      }
       if (mode === 'lowhp') { P.hp = 18; this.ui.hp(P.hp, P.maxHp); this.qaStep(.45); }
       if (mode === 'result') {
         P.hp = 0; P.dead = true; P.state = 'dead'; P.t = 0;
@@ -486,7 +504,7 @@ class Game {
   }
 
   async qaAll() {
-    const modes = ['title', 'combat', 'impact', 'boss', 'boss2', 'boss3', 'ember', 'lowhp', 'result'];
+    const modes = ['title', 'combat', 'impact', 'boss', 'boss2', 'boss3', 'ember', 'picker', 'lowhp', 'result'];
     for (const m of modes) {
       try { await this.qaScene(m, { noFreeze: true }); }
       catch (e) { this.qaLog('ALLERR ' + m + ' ' + (e && e.message)); }
