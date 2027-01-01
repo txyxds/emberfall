@@ -111,6 +111,7 @@ export class Combat {
     this.onPlayerHit = opts.onPlayerHit || (() => { });
     this.onParry = opts.onParry || (() => { });
     this.stats = { hits: 0, kills: 0, parries: 0, damageDealt: 0 };
+    this.combo = { n: 0, t: 0 };
     this.eventFx = 0;
     this.flash = 0;
     this.qaBurstMs = 0;
@@ -157,6 +158,7 @@ export class Combat {
       const dir = new THREE.Vector3(dx / (dist || 1), 0, dz / (dist || 1));
       const at = new THREE.Vector3(e.pos.x - dir.x * e.radius * .6, 1.15 * (e.cfg.height / 1.85), e.pos.z - dir.z * e.radius * .6);
       e.takeHit(dmg, dir, this, atk.stop);
+      this.combo.n++; this.combo.t = 2.4;
       this.dmg.spawn(at.x, at.y + .35, at.z, dmg, crit);
       this.sparks(at, dir, crit ? 1.7 : 1, atk.dmg > 20);
       this.rings.spawn(at.x, at.z, 1.1, .3, 0xff8a4a);
@@ -178,6 +180,38 @@ export class Combat {
   addTrauma(v) { this.camera.userData.trauma = (this.camera.userData.trauma || 0) + v; }
 
   /* ---------------- 敌人打玩家 ---------------- */
+  spawnBolt(from, target, dmg) {
+    if (!this.bolts) this.bolts = [];
+    if (!this.boltMeshes) {
+      this.boltMeshes = [];
+      const geo = new THREE.IcosahedronGeometry(.15, 0);
+      for (let i = 0; i < 10; i++) {
+        const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xffa050, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false }));
+        m.visible = false; this.scene.add(m); this.boltMeshes.push(m);
+      }
+    }
+    const dx = target.x - from.x, dz = target.z - from.z; const d = Math.hypot(dx, dz) || 1;
+    const b = { x: from.x, y: 1.2, z: from.z, vx: dx / d * 9, vz: dz / d * 9, dmg, life: 1.8, mesh: null };
+    const mi = this.boltMeshes.find(m => !m.visible);
+    if (mi) { mi.visible = true; mi.position.set(b.x, b.y, b.z); b.mesh = mi; }
+    this.bolts.push(b);
+    if (this.audio) this.audio.telegraph('spitter');
+  }
+  updateBolts(dt, fxDt) {
+    if (!this.bolts) return;
+    const p = this.player;
+    for (let i = this.bolts.length - 1; i >= 0; i--) {
+      const b = this.bolts[i];
+      b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt;
+      if (b.mesh) { b.mesh.position.set(b.x, b.y + Math.sin(b.life * 16) * .06, b.z); b.mesh.rotation.y += fxDt * 9; b.mesh.material.opacity = Math.min(.95, Math.max(.15, b.life * 1.6)); }
+      let dead = b.life <= 0;
+      if (!dead && p && p.hp > 0 && !p.dead) {
+        const pd = Math.hypot(p.pos.x - b.x, p.pos.z - b.z);
+        if (pd < .62) { this.hitPlayer({ pos: { x: b.x, z: b.z } }, b.dmg); dead = true; }
+      }
+      if (dead) { if (b.mesh) { b.mesh.visible = false; b.mesh = null; } this.bolts.splice(i, 1); }
+    }
+  }
   hitPlayer(enemy, dmg) {
     const p = this.player;
     const dx = p.pos.x - enemy.pos.x, dz = p.pos.z - enemy.pos.z;
@@ -257,6 +291,7 @@ export class Combat {
   }
 
   update(dt, fxDt) {
+    if (this.combo.n > 0) { this.combo.t -= fxDt; if (this.combo.t <= 0) this.combo.n = 0; }
     this.eventFx = Math.max(0, this.eventFx - fxDt * 3.6);
     this.flash = Math.max(0, this.flash - fxDt * 7.5);
     this.qaBurstMs = Math.max(0, this.qaBurstMs - fxDt * 1000);
@@ -268,6 +303,7 @@ export class Combat {
     this.rings.update(fxDt);
     this.decals.update(fxDt);
     this.dmg.update(fxDt);
+    this.updateBolts(dt, fxDt);
     this.embers.update(dt, this.player, () => {
       if (this.emberHeal && this.player.hp > 0 && !this.player.dead) this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.emberHeal);
       this.player.hp = Math.min(this.player.maxHp, this.player.hp + 9);

@@ -1,2 +1,1 @@
-METRICS bench frames=129 calls={"min":310,"max":368,"avg":332} tris={"min":173495,"max":177023,"avg":174963} quality=1 hitstopFrames=4 particleBurstMs=380 enemiesAlive=8 audioLeadMs=34 sampleRate=48000 synth=WebAudio
-BENCHDONE
+ERR Uncaught Error: Error creating WebGL context. @ three.module.js:28672:13

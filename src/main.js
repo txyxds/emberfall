@@ -116,6 +116,18 @@ class Game {
     this.wave = i; this.waveState = 'fight'; this.waveT = 0;
     const w = WAVES[i];
     this.ui.wave(w.n, w.name);
+    // 夜进环境：雾色/密度＋主光随夜数递进（淡入过渡瞬间应用）
+    const ATM = [
+      { fog: 0x0b1620, dens: .0185, key: 2.5 },
+      { fog: 0x0c131f, dens: .02, key: 2.3 },
+      { fog: 0x120f1a, dens: .0225, key: 2.1 },
+      { fog: 0x150f16, dens: .025, key: 1.9 },
+      { fog: 0x1c0d10, dens: .028, key: 1.65 },
+    ];
+    const at = ATM[Math.min(i, ATM.length - 1)];
+    if (this.scene.fog) { this.scene.fog.color.setHex(at.fog); this.scene.fog.density = at.dens; }
+    this.scene.traverse(o => { if (o.isDirectionalLight) o.intensity = at.key; });
+    if (this.combat.bolts) { for (const bo of this.combat.bolts) if (bo.mesh) bo.mesh.visible = false; this.combat.bolts.length = 0; }
     this.combat.emberHeal = w.affix === 'ember' ? 4 : 0;
     this.ui.hint(w.boss ? '钟 守 · 拾 起 你 的 灯' : w.affix === 'ember' ? '余 烬 复 燃 · 拾 烬 回 生' : '第 ' + '一二三四五'[i] + ' 夜', 2600);
     this.audio.waveStart();
@@ -128,9 +140,9 @@ class Game {
   }
   spawnTable(i) {
     if (i === 0) return [['wraith', 3]];
-    if (i === 1) return [['wraith', 3], ['brute', 2]];
-    if (i === 2) return [['wraith', 3], ['brute', 2], ['ashen', 2]];
-    if (i === 3) return [['wraith', 3], ['brute', 2], ['ashen', 3], ['bonepicker', 2]];
+    if (i === 1) return [['wraith', 3], ['brute', 2], ['spitter', 1]];
+    if (i === 2) return [['wraith', 3], ['brute', 2], ['ashen', 2], ['spitter', 2]];
+    if (i === 3) return [['wraith', 3], ['brute', 2], ['ashen', 3], ['bonepicker', 2], ['spitter', 2]];
     return [['wraith', 2], ['ashen', 2]];
   }
   spawn(kind) {
@@ -159,8 +171,9 @@ class Game {
     this.audio.death(e.kind);
     this.combat.stats.kills++;
     const w = WAVES[this.wave];
-    let n = e.kind === 'boss' ? 5 : (e.kind === 'brute' || e.kind === 'ashen' || e.kind === 'bonepicker' ? 2 : 1);
+    let n = e.kind === 'boss' ? 5 : (e.kind === 'brute' || e.kind === 'ashen' || e.kind === 'bonepicker' || e.kind === 'spitter' ? 2 : 1);
     if (w && w.affix === 'ember') n *= 2;
+    if (this.combat.combo.n >= 8) n += 1;
     for (let i = 0; i < n; i++) this.combat.embers.spawn(e.pos.x + rnd(-.6, .6), e.pos.z + rnd(-.6, .6));
     this.combat.addTrauma(e.kind === 'boss' ? 1 : .35);
     window.__qa.kills = (window.__qa.kills || 0) + 1;
@@ -246,6 +259,21 @@ class Game {
       if (b.state === 'bellWindup' && this._bs !== 'w') { this._bs = 'w'; this.audio.bellToll(.3); }
       else if (b.state === 'bellBlast' && this._bs !== 'b') { this._bs = 'b'; this.audio.bellToll(1); this.combat.addTrauma(.7); }
       if (b.state !== 'bellWindup' && b.state !== 'bellBlast') this._bs = '';
+    }
+    this._comboEl = this._comboEl || document.getElementById('combo');
+    const cb = this._comboEl;
+    if (cb) {
+      const cn = this.combat.combo.n;
+      if (cn !== this._cn) {
+        this._cn = cn;
+        if (cn >= 2) { cb.textContent = 'COMBO ×' + cn; cb.style.opacity = '1'; cb.style.transform = 'translateX(-50%) scale(1.4)'; }
+        else cb.style.opacity = '0';
+      } else if (cn >= 2) {
+        const mm = cb.style.transform.match(/scale\(([\d.]+)\)/);
+        const cur = mm ? parseFloat(mm[1]) : 1;
+        const nx = cur + (1 - cur) * .16;
+        cb.style.transform = 'translateX(-50%) scale(' + nx.toFixed(3) + ')';
+      }
     }
     const g = this.grade.uniforms;
     g.uEvent.value = this.combat.eventFx;
@@ -488,6 +516,20 @@ class Game {
         const pk = this.combat.enemies.filter(x => x.kind === 'bonepicker' && !x.dead);
         this.qaLog('PICKER n=' + pk.length + ' feint=32% combo=halfhp65%');
       }
+      if (mode === 'spitter') {
+        for (const e2 of this.combat.enemies) { e2.dead = true; e2.root.visible = false; if (e2.shadow) e2.shadow.mesh.visible = false; }
+        this.combat.enemies.length = 0;
+        this.startWave(1); this.qaStep(1.3);
+        const sp = this.combat.enemies.find(x => x.kind === 'spitter' && !x.dead);
+        if (sp) {
+          sp.state = 'windup'; sp.t = 0; sp.attackCd = 0; sp.feint = false;
+          sp.pos.x = this.player.pos.x + 4.2; sp.pos.z = this.player.pos.z - 2.5;
+          this.qaStep(1.05);
+          if (!QS.get('nocap')) await this.capture('s_spitter_bolt');
+          this.qaStep(.4);
+          this.qaLog('SPITTER bolts=' + (this.combat.bolts ? this.combat.bolts.length : 0) + ' n=' + this.combat.enemies.filter(x => x.kind === 'spitter' && !x.dead).length);
+        }
+      }
       if (mode === 'lowhp') { P.hp = 18; this.ui.hp(P.hp, P.maxHp); this.qaStep(.45); }
       if (mode === 'result') {
         P.hp = 0; P.dead = true; P.state = 'dead'; P.t = 0;
@@ -504,7 +546,7 @@ class Game {
   }
 
   async qaAll() {
-    const modes = ['title', 'combat', 'impact', 'boss', 'boss2', 'boss3', 'ember', 'picker', 'lowhp', 'result'];
+    const modes = ['title', 'combat', 'impact', 'boss', 'boss2', 'boss3', 'ember', 'picker', 'spitter', 'lowhp', 'result'];
     for (const m of modes) {
       try { await this.qaScene(m, { noFreeze: true }); }
       catch (e) { this.qaLog('ALLERR ' + m + ' ' + (e && e.message)); }

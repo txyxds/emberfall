@@ -511,6 +511,7 @@ export const ENEMY_KINDS = {
   boss: { hp: 300, speed: 2.25, dmg: 26, reach: 2.9, windup: .72, active: .2, recover: .72, stagger: .42, radius: 1.25, height: 3.4, score: 10, color: 0xffa040 },
   ashen: { hp: 26, speed: 4.15, dmg: 9, reach: 1.62, windup: .34, active: .11, recover: .3, stagger: .22, radius: .48, height: 1.72, score: 2, color: 0xcfe2ff },
   bonepicker: { hp: 55, speed: 2.6, dmg: 16, reach: 1.95, windup: .58, active: .14, recover: .5, stagger: .3, radius: .5, height: 1.66, score: 3, color: 0xe8dcc0 },
+  spitter: { hp: 30, speed: 1.9, dmg: 11, reach: 6.8, windup: .85, active: .16, recover: .75, stagger: .3, radius: .46, height: 1.7, score: 3, color: 0x9a5a30 },
 };
 
 export class Enemy {
@@ -556,6 +557,10 @@ export class Enemy {
     if (this.kind === 'bonepicker') {
       cloakMat.color.set(0xbfb49c); cloakMat.emissive.set(0x2a2620); cloakMat.emissiveIntensity = 1.15;
       cloakMat.roughness = .9;
+    }
+    if (this.kind === 'spitter') {
+      cloakMat.color.set(0x33241c); cloakMat.emissive.set(0x5a1e06); cloakMat.emissiveIntensity = 1.6;
+      cloakMat.roughness = .85;
     }
     this.baseEm = cloakMat.emissive.clone();
     this.baseCol = cloakMat.color.clone();
@@ -630,6 +635,14 @@ export class Enemy {
         const rib = new THREE.Mesh(new THREE.TorusGeometry(.36 - i * .055, .034, 5, 14, Math.PI * 1.25), ribMat);
         rib.position.y = (1.08 + i * .24) * s; rib.rotation.set(Math.PI / 2, 0, Math.PI * .12); rib.scale.set(1, 1, .72); rib.castShadow = true; this.g.add(rib);
       }
+    }
+    if (this.kind === 'spitter') {
+      const throatMat = new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.throat = new THREE.Mesh(new THREE.SphereGeometry(.15, 10, 8), throatMat);
+      this.throat.position.set(0, 1.4 * s, .22 * s); this.g.add(this.throat);
+      const snoutMat = M.dark.clone(); snoutMat.color.set(0x241a14); snoutMat.roughness = .7;
+      const snout = new THREE.Mesh(new THREE.ConeGeometry(.13, .4, 8), snoutMat);
+      snout.position.set(0, 1.36 * s, .34 * s); snout.rotation.x = Math.PI / 2; this.g.add(snout);
     }
     if (this.kind === 'boss') {
       const bell = new THREE.Mesh(new THREE.LatheGeometry([
@@ -738,7 +751,10 @@ export class Enemy {
       case 'float': case 'chase': {
         this.attackCd -= dt;
         const speed = this.cfg.speed * (this.kind === 'boss' ? (this.phase3 ? 1.3 : this.phase2 ? 1.18 : 1) : 1);
-        if (dist > this.cfg.reach * .82) {
+        if (this.kind === 'spitter' && dist < 3.1) {
+          // 风筝：玩家贴脸时后撤保持射程
+          this.pos.x -= dirx * speed * .9 * dt; this.pos.z -= dirz * speed * .9 * dt;
+        } else if (dist > this.cfg.reach * .82) {
           // 侧向绕行 + 逼近
           const strafe = Math.sin(this.bobT * .8 + this.spin) * .55;
           const vx = (dirx + -dirz * strafe) * speed, vz = (dirz + dirx * strafe) * speed;
@@ -757,6 +773,7 @@ export class Enemy {
       }
       case 'windup': {
         this.attackAngle = Math.atan2(dirx, dirz);
+        if (this.kind === 'spitter' && this.throat) this.throat.material.opacity = .55 + .45 * Math.sin(this.t * 24);
         if (this.kind === 'bonepicker' && this.feint && this.t >= this.cfg.windup * .55) {
           this.feint = false; this.state = 'chase'; this.t = 0;
           this.pos.x -= dirx * .55; this.pos.z -= dirz * .55;
@@ -773,9 +790,14 @@ export class Enemy {
         const pz = this.pos.z + Math.cos(this.attackAngle) * reach * .5 * E.outQuint(k);
         if (!this.didHit && this.t >= this.cfg.active * .35) {
           this.didHit = true;
+          if (this.kind === 'spitter') {
+            if (fx && fx.spawnBolt) fx.spawnBolt(this.pos, player.pos, this.cfg.dmg);
+            if (this.throat) this.throat.material.opacity = 1;
+          } else {
           const d = Math.hypot(player.pos.x - px, player.pos.z - pz);
           if (d < reach * .72) {
             const r = fx && fx.hitPlayer ? fx.hitPlayer(this, this.cfg.dmg) : null;
+          }
           }
         }
         if (this.t >= this.cfg.active + this.cfg.recover) {
