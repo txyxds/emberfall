@@ -126,7 +126,7 @@ class Game {
     ];
     const at = ATM[Math.min(i, ATM.length - 1)];
     if (this.scene.fog) { this.scene.fog.color.setHex(at.fog); this.scene.fog.density = at.dens; }
-    this.scene.traverse(o => { if (o.isDirectionalLight) o.intensity = at.key; });
+    if (this.level && this.level.key) this.level.key.intensity = at.key;
     if (this.combat.bolts) { for (const bo of this.combat.bolts) if (bo.mesh) bo.mesh.visible = false; this.combat.bolts.length = 0; }
     this.combat.emberHeal = w.affix === 'ember' ? 4 : 0;
     this.ui.hint(w.boss ? '钟 守 · 拾 起 你 的 灯' : w.affix === 'ember' ? '余 烬 复 燃 · 拾 烬 回 生' : '第 ' + '一二三四五'[i] + ' 夜', 2600);
